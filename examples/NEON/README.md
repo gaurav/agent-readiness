@@ -34,13 +34,14 @@ the change log do not, which is why this example and the index can be reproduced
 
 ## 2. What the stewards wrote down
 
-The index's row for this product, from `uv run neon.py` on 2026-10-13:
+The index's row for this product, with papers counted on 2026-10-13 and the change log read on
+2026-12-28:
 
 | Papers | Changed | Fault | Gap | Other | Flagged | Unresolved | Sites | Docs |
 |---|---|---|---|---|---|---|---|---|
-| 17 | 11 | 0 | 3 | 0 | 2 | 0 | all | 7 |
+| 17 | 10 | 0 | 3 | 0 | 2 | 0 | all | 7 |
 
-All sixteen change-log entries, in full and with the kind the classifier assigned, are in
+All fifteen change-log entries, in full and with the kind the classifier assigned, are in
 [`changelog.md`](changelog.md) beside this file (`uv run neon.py --product DP1.20120.001`).
 In summary, with what a user has to do about each:
 
@@ -60,13 +61,12 @@ In summary, with what a user has to do about each:
 | 2021-07 to 2023-08 | all | changed | the identification laboratory changed | the stewards expect no effect; a user comparing across 2023 should check |
 | 2014-07 to 2024-12 | all | changed | vial-location fields added to the taxonomy tables, `inv_pervial` retired, back-filled for all years | an older download lacks columns a newer one has |
 | 2014-07 to 2026-01 | PRLA | changed | a sampling point moved closer to shore | samples at that point after 2026 are from a different place |
-| 2014-07 to 2026-01 | all | changed (two entries) | the sampling windows were recalculated from NEON's own discharge and temperature data | bouts after 2026 fall in different months; seasonal comparisons across 2026 need care |
+| 2014-07 to 2026-01 | all | changed (filed twice, counted once) | the sampling windows were recalculated from NEON's own discharge and temperature data | bouts after 2026 fall in different months; seasonal comparisons across 2026 need care |
 
-The classifier's keyword rules did well here: all eleven *changed* entries change what a column
+The classifier's keyword rules did well here: all ten *changed* entries change what a column
 means or what a download contains, the three *gap* entries are gaps, and the two *flagged* ones
-are fixes applied in the data. A person would add two things the rules cannot: the sampling-window
-entry is filed twice (the second has the first as its parent), and the laboratory-switch entry is
-the kind a user should read and may then ignore.
+are fixes applied in the data. A person would add one thing the rules cannot: the
+laboratory-switch entry is the kind a user should read and may then ignore.
 
 ## 3. A plausible question, and the silent errors
 
@@ -133,7 +133,7 @@ still misses some, so an agent without them will miss more and say nothing.
 
 ## 4. What the model-free index saw, and what it missed
 
-The index ranks this product high because many papers use it and eleven of its sixteen entries
+The index ranks this product high because many papers use it and ten of its fifteen entries
 change the meaning of a column or the contents of a download. That is the right answer for
 errors 3, 4, 7 and the renamed points, and the entries themselves, read as a list, are most of
 the recipe a user needs for them.
@@ -195,7 +195,7 @@ errors are the ones in section 3, and the seeded ones are stand-ins chosen to be
 
 ## 6. What this tells a steward, and what it does not
 
-For NEON, or any repository with the same shape of records: the sixteen entries are a good
+For NEON, or any repository with the same shape of records: the fifteen entries are a good
 change log, and the index rewards them. What would make most of section 3 machine-checkable is
 small: an *affected columns* field on each change-log entry, so that `sizeCategory`,
 `scientificName`, `namedLocation` are named by the entries that change them; and a column-level
@@ -206,7 +206,7 @@ size classes, divide by area, merge these synonyms, exclude these qualifiers) is
 answer.
 
 The contrast product is water quality (DP1.20288.001), the continuous sonde data at the same 34
-sites: 292 entries, of which 183 are flagged and most of the rest are unflagged sensor faults.
+sites: 286 entries on 2026-12-28, of which 176 are flagged and most of the rest are unflagged sensor faults.
 There the burden is a flag column the agent must honour, and the recipe is one line. The two
 products at the same sites show the two populations the index has to tell apart, and why a raw
 entry count could not.
@@ -214,7 +214,7 @@ entry count could not.
 What this does not say: that NEON's data are hard to use, as data go. They are among the best
 documented in ecology, which is why the semantics can be found at all; a repository without a
 change log or a user guide would score as ready and be worse. It does not say the keyword
-classifier is right in general: it was right on these sixteen entries and will be wrong on
+classifier is right in general: it was right on these fifteen entries and will be wrong on
 others, and a model over the entry text is the obvious upgrade. And it does not say anything
 about the agents yet: the probes are designed, not run, and until they run the grid above is a
 reading guide, not a result.

@@ -29,6 +29,9 @@ about it:
 | *gap* | sampling did not happen: a pandemic, a flooded road, a site closed | know that absence is not zero |
 | *other* | the rest | read it |
 
+An entry filed twice, with the same text, span and sites, counts once. One fault filed for several
+sites counts once per site, since each is a span of its own.
+
 The sort key is papers times entries not handled by a flag. A count of all entries, which is
 where this started, measures how observable a product's history is rather than how hard it is to
 use: a rain gauge with five hundred flagged clogs is handled by one filter, and a repository that

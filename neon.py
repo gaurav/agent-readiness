@@ -67,6 +67,20 @@ def kind(entry):
     return "other"
 
 
+def distinct(logs):
+    """The change-log entries with a repeated filing counted once: the same text, span and sites.
+
+    Compares the entries rather than skipping those with a `parentIssueID`, because a parent is not the
+    original of a copy: NEON files one fault at many sites as an entry each, all naming the first as
+    parent, and each is a span of its own.
+    """
+    first = {}
+    for c in logs:
+        first.setdefault(tuple(" ".join((c.get(k) or "").split()) for k in (
+            "issue", "resolution", "dateRangeStart", "dateRangeEnd", "locationAffected")), c)
+    return list(first.values())
+
+
 def get(url):
     """One GET, one second apart, honouring Retry-After once."""
     for attempt in (1, 2):
@@ -103,7 +117,7 @@ def product_rows(papers):
     for p in get(f"{API}/products")["data"]:  # NEON wraps its body in data; Zotero does not
         code = p["productCode"]
         d = get(f"{API}/products/{code}")["data"]
-        logs = d.get("changeLogs") or []
+        logs = distinct(d.get("changeLogs") or [])
         sites = set()
         for c in logs:
             sites.update(s.strip() for s in (c.get("locationAffected") or "").split(",") if s.strip())
@@ -169,9 +183,11 @@ def entry_line(k, c):
 def product_changelog(code):
     """One product's change log, every entry with its kind, as Markdown: one GET, no Zotero."""
     d = get(f"{API}/products/{code}")["data"]
-    logs = d.get("changeLogs") or []
-    out = [f"# {code} {d['productName']}: change log, {len(logs)} entries, read {datetime.date.today()} by neon.py "
-           f"from https://github.com/gaurav/agent-readiness", "",
+    filed = d.get("changeLogs") or []
+    logs = distinct(filed)
+    repeats = f" (filed as {len(filed)}; a repeated filing counts once)" if len(filed) > len(logs) else ""
+    out = [f"# {code} {d['productName']}: change log, {len(logs)} entries{repeats}, read {datetime.date.today()} by "
+           f"neon.py from https://github.com/gaurav/agent-readiness", "",
            f"Source: https://data.neonscience.org/api/v0/products/{code} (`changeLogs`); the same entries are the "
            f"issue log on https://data.neonscience.org/data-products/{code}. Each is prefixed with the kind the "
            "classifier assigns: flagged, changed, fault, gap or other. Entries are in the API's order.", ""]
@@ -197,6 +213,11 @@ if __name__ == "__main__":
         assert kind({"issue": "Taxonomic synonomy", "resolution": "began using the scientificName X"}) == "changed"
         assert kind({"issue": "Safety measures during the COVID-19 pandemic", "resolution": "Sampling reduced."}) == "gap"
         assert kind({"issue": "Dissolved Oxygen sensor is drifting.", "resolution": "Sensor was cleaned."}) == "fault"
+        filed = {"id": "1", "issue": "Windows moved", "resolution": "Updated", "locationAffected": "All",
+                 "dateRangeStart": "2014-07-01T00:00:00Z", "dateRangeEnd": "2026-01-01T00:00:00Z"}
+        again = filed | {"id": "2", "parentIssueID": "1", "issue": "Windows  moved"}
+        elsewhere = again | {"id": "3", "locationAffected": "POSE"}
+        assert distinct([filed, again, elsewhere]) == [filed, elsewhere], "a repeated filing counts once, another site's does not"
         one = product_changelog("DP1.20120.001")
         assert one.count("\n- *") == by_code["DP1.20120.001"]["logs"], "--product lists one line per entry"
         print(f"self-check ok: {len(rows)} products, top {rows[0]['code']} {rows[0]['name']}", file=sys.stderr)
