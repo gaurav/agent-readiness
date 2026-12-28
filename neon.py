@@ -10,20 +10,22 @@
 
 For every product in NEON's data API this reads the change log its stewards have filed and sorts
 each entry by what a user has to do about it: `flagged` (the fix is already in the product's
-quality-flag columns: a clogged gauge, a drifting sensor), `changed` (the data or its meaning
-changed: a taxonomic synonym, a renamed sampling point, a reduced design, a reprocessed release),
-`gap` (sampling did not happen: a pandemic, a closed road), or `other`. It also counts the
-documents a user is expected to read and the papers tagged with the product code in NEON's Zotero
-publications library (group 2665225, whose tags carry item counts). The table is sorted by papers
-times `changed` entries, which is where many people rely on a product whose meaning moved without
-a flag to say so; the `changed` entries themselves follow the table, as the seed list for probes
-and the draft of a recipe. See README.md for what this stands in for and what it misses.
+quality-flag columns: a clogged gauge, a drifting sensor), `redacted` (the bad values were
+withdrawn), `changed` (the data or its meaning changed: a taxonomic synonym, a renamed sampling
+point, a reduced design, a reprocessed release), `fault` (a sensor fault with no flag on it), `gap`
+(sampling did not happen: a pandemic, a closed road), or `other`. It also counts the documents a
+user is expected to read and the papers tagged with the product code in NEON's Zotero publications
+library (group 2665225, whose tags carry item counts). The table is sorted by papers times the
+entries that are neither flagged nor redacted, which is where many people rely on a product with
+nothing in the data to warn them; the `changed` and `fault` entries themselves follow the table, as
+the seed list for probes and the draft of a recipe. See README.md for what this stands in for and
+what it misses.
 
 NEON is the testbed, not the target: its API, change logs and tagged publication library make
 the index computable in an afternoon. The method is meant for any repository that keeps the
 equivalent records.
 
-About 230 anonymous GETs at one a second, stdlib only, so `uv run` needs nothing installed.
+About 210 anonymous GETs, or 230 with Zotero's, at one a second, stdlib only, so `uv run` needs nothing installed.
 """
 import datetime
 import json
@@ -40,7 +42,14 @@ PRODUCT = re.compile(r"^DP\d\.\d{5}\.\d{3}$")
 # ponytail: keyword rules, in priority order; a model over the entry text is the upgrade if these mislead
 GAP = re.compile(r"covid|pandemic|quarantin|halt|not (be )?sampled|no sampling|closed|flood|fire|hurricane|"
                  r"suspend|cancel|operations ended", re.I)
-FLAGGED = re.compile(r"flag|offline|removed from|set to (null|na)|redact|data (were|was|have been) removed", re.I)
+FLAGGED = re.compile(r"flag|[a-z]QF\b", re.I)
+# a resolution that mentions a flag only to say the rows do not carry one: never applied, or taken off again. Not
+# "will be removed", "removed for all but X" or "unflagged in RELEASE-2021", where some or all of the rows still do
+UNFLAGGED = re.compile(r"\b(not|no longer) flagged|\bno flagging|flag(s|ging)? (was |were )?removed(?! for (?!this))", re.I)
+STILL_FLAGGED = re.compile(r"remains? flagged", re.I)
+# the data withdrawn, not any "removed from" or "redacted": NEON also removes obfuscation routines and sensors
+REDACTED = re.compile(r"\bdata (\w+ ){0,2}redacted|\bredacted (\w+ ){0,4}data|(?<!not )set to (null|na)\b|"
+                      r"permanently removed from", re.I)
 CHANGED = re.compile(r"taxonom|synonym|effort|renam|named|called|format|field|reprocess|republish|design|method|"
                      r"protocol|unit|duplicat|obfuscat|interval|reduc|increas|discontinu|convert|identif|relocat|"
                      r"algorithm|atbd|equation|table|column|swap", re.I)
@@ -51,16 +60,21 @@ FAULT = re.compile(r"sensor|sonde|probe|drift|clog|calibrat|power|battery|buried
 def kind(entry):
     """What a user has to do about a change-log entry, from its text.
 
-    gap: sampling did not happen; flagged: the fix is in the quality-flag columns; changed: the data or its
-    meaning changed and only the entry says so; fault: a sensor fault with no flag mentioned, an unflagged
-    bad span; other.
+    flagged: the fix is in the quality-flag columns; redacted: the bad values were withdrawn; gap: sampling did
+    not happen; changed: the data or its meaning changed and only the entry says so; fault: a sensor fault with
+    no flag on it, an unflagged bad span; other.
+
+    The resolution is read before the issue, because what the stewards did decides what is left for a user to
+    do: data flagged because of a flood are flagged, not a gap.
     """
     issue, resolution = entry.get("issue") or "", entry.get("resolution") or ""
     text = issue + " " + resolution
+    if FLAGGED.search(resolution) and (STILL_FLAGGED.search(resolution) or not UNFLAGGED.search(resolution)):
+        return "flagged"
+    if REDACTED.search(resolution):
+        return "redacted"
     if GAP.search(issue):
         return "gap"
-    if FLAGGED.search(resolution):
-        return "flagged"
     if CHANGED.search(text):
         return "changed"
     if FAULT.search(text):
@@ -139,8 +153,9 @@ def product_rows(papers):
             "papers": papers.get(code, 0),
             "logs": len(logs),
             "changed": kinds.count("changed"), "fault": kinds.count("fault"), "flagged": kinds.count("flagged"),
-            "gap": kinds.count("gap"), "other": kinds.count("other"),
-            "unflagged": len(logs) - kinds.count("flagged"),
+            "redacted": kinds.count("redacted"), "gap": kinds.count("gap"), "other": kinds.count("other"),
+            # the entries nothing in the data handles; redacted ones left no bad value behind to misread
+            "unhandled": len(logs) - kinds.count("flagged") - kinds.count("redacted"),
             "entries": [(k, c) for c, k in zip(logs, kinds) if k in ("changed", "fault")],
             "unresolved": sum(1 for c in logs if not c.get("resolvedDate")),
             "sites": "all" if "All" in sites else str(len(sites)),
@@ -148,8 +163,8 @@ def product_rows(papers):
             "since": min((c["dateRangeStart"][:10] for c in logs if c.get("dateRangeStart")), default=""),
             "docs": len(d.get("specs") or []),
         })
-    # ponytail: papers x unflagged entries is a naive score; weight by kind or by span if it misleads
-    rows.sort(key=lambda r: (-(r["papers"] * r["unflagged"]), -r["unflagged"], -r["papers"], r["code"]))
+    # ponytail: papers x unhandled entries is a naive score; weight by kind or by span if it misleads
+    rows.sort(key=lambda r: (-(r["papers"] * r["unhandled"]), -r["unhandled"], -r["papers"], r["code"]))
     return rows
 
 
@@ -163,17 +178,17 @@ def render(rows, papers, malformed, counted=""):
            f"code in NEON's Zotero library ({sum(papers.values())} product tags over {len(papers)} codes; "
            f"{source}); "
            f"{sum(1 for r in rows if r['logs'])} have change-log entries.", "",
-           "Sorted by papers × entries not handled by a flag. Each change-log entry is sorted by what a user "
-           "has to do about it: *flagged*, the fix is in the quality-flag columns; *changed*, the data or its "
-           "meaning changed and only the entry says so; *fault*, a sensor fault with no flag mentioned, so an "
-           "unflagged bad span; *gap*, sampling did not happen; *other*. *Sites* is the distinct sites the log "
-           "names, or *all*; *since* is the earliest date it affects (often a placeholder); *docs* is the "
+           "Sorted by papers × entries neither flagged nor redacted. Each change-log entry is sorted by what a user "
+           "has to do about it: *flagged*, the fix is in the quality-flag columns; *redacted*, the bad values were "
+           "withdrawn; *changed*, the data or its meaning changed and only the entry says so; *fault*, a sensor "
+           "fault with no flag on it, so an unflagged bad span; *gap*, sampling did not happen; *other*. *Sites* is "
+           "the distinct sites the log names, or *all*; *since* is the earliest date it affects (often a placeholder); *docs* is the "
            "product's user guide, protocol and quick-start files.", "",
-           "| Code | Name | Status | Papers | Changed | Fault | Gap | Other | Flagged | Unresolved | Sites | Since | Docs |",
-           "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+           "| Code | Name | Status | Papers | Changed | Fault | Gap | Other | Flagged | Redacted | Unresolved | Sites | Since | Docs |",
+           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         out.append(f"| {r['code']} | {r['name']} | {r['status']} | {r['papers']} | {r['changed']} | {r['fault']} | "
-                   f"{r['gap']} | {r['other']} | {r['flagged']} | {r['unresolved']} | {r['sites']} | {r['since']} | "
+                   f"{r['gap']} | {r['other']} | {r['flagged']} | {r['redacted']} | {r['unresolved']} | {r['sites']} | {r['since']} | "
                    f"{r['docs']} |")
     out += ["", "## Entries that changed the data or its meaning, or left an unflagged fault", "",
             "For products with at least one tagged paper, every *changed* and *fault* entry: the span and sites it "
@@ -205,7 +220,7 @@ def product_changelog(code):
            f"neon.py from https://github.com/gaurav/agent-readiness", "",
            f"Source: https://data.neonscience.org/api/v0/products/{code} (`changeLogs`); the same entries are the "
            f"issue log on https://data.neonscience.org/data-products/{code}. Each is prefixed with the kind the "
-           "classifier assigns: flagged, changed, fault, gap or other. Entries are in the API's order.", ""]
+           "classifier assigns: flagged, redacted, changed, fault, gap or other. Entries are in the API's order.", ""]
     out += [entry_line(kind(c), c) for c in logs]
     return "\n".join(out) + "\n"
 
@@ -240,6 +255,23 @@ if __name__ == "__main__":
         assert kind({"issue": "Sensor clogged", "resolution": "Applied manual flagging."}) == "flagged"
         assert kind({"issue": "Taxonomic synonomy", "resolution": "began using the scientificName X"}) == "changed"
         assert kind({"issue": "Safety measures during the COVID-19 pandemic", "resolution": "Sampling reduced."}) == "gap"
+        for resolution, expected in (  # NEON's own wordings
+                ("Data flagged between time sensor was covered and when it was powered down.", "flagged"),
+                ("Affected data were given a SciRvwQF, but were not set to NA.", "flagged"),
+                ("Manual flagging applied. Data prior to 2020-07 will remain unflagged in RELEASE-2021.", "flagged"),
+                ("Reprocessed and their manual flags removed. RMNP remains flagged.", "flagged"),
+                ("Manual flag removed for SCBI - issue resolved by reprocessing.", "flagged"),
+                ("In the future the flags will be removed.", "flagged"),
+                ("Manual flagging applied. Manual flag removed - issue resolved by reprocessing.", "changed"),
+                ("Data collected after the beginning of water year 2022 were no longer flagged.", "fault"),
+                ("The data were NOT flagged because the impact was small.", "fault"),
+                ("Data redacted and power restored", "redacted"),
+                ("Redacted false 0s from published data.", "redacted"),
+                ("The state-level obfuscation routine was removed from the data publication process. Sensitive species "
+                 "remain redacted at National Parks.", "changed"),
+                ("Sensor offline until reinstallation", "fault")):
+            assert kind({"issue": "Sensor", "resolution": resolution}) == expected, (resolution, expected)
+        assert kind({"issue": "Sensor shut down due to COVID-19", "resolution": "Data flagged."}) == "flagged"
         assert kind({"issue": "Dissolved Oxygen sensor is drifting.", "resolution": "Sensor was cleaned."}) == "fault"
         filed = {"id": "1", "issue": "Windows moved", "resolution": "Updated", "locationAffected": "All",
                  "dateRangeStart": "2014-07-01T00:00:00Z", "dateRangeEnd": "2026-01-01T00:00:00Z"}
