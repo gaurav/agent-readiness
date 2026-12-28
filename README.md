@@ -124,6 +124,18 @@ uv run neon.py > readiness.md     # the ranking, then the changed and fault entr
 uv run neon.py --self-check       # the same run, then asserts on the result and on the classifier
 ```
 
+The paper counts come from NEON's Zotero library, which was empty on 2026-12-28 (it held 1,145 items
+on 2026-10-13). With no product tags to read, `neon.py` stops rather than rank by zeros. To rank
+today's change logs by the paper counts of an earlier table, whichever version of `neon.py` made it:
+
+```sh
+uv run neon.py --papers-from readiness.md > new.md && mv new.md readiness.md
+```
+
+Write to a second file, as here: `> readiness.md` would empty the table before it is read. The new
+table says which day its papers were counted, and a product added to the catalogue since then has 0.
+`--papers-from` works with `--self-check` too.
+
 Standard library only, so `uv run` needs nothing installed; the script also runs from its raw
 GitHub URL. No token: the NEON catalogue endpoints and Zotero's group API answer anonymously.
 `uv run neon.py --product DP1.20120.001` prints one product's change log, classified, in one GET.

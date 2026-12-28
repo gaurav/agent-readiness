@@ -5,6 +5,7 @@
 
     uv run neon.py > readiness.md          # the table, Markdown, to stdout
     uv run neon.py --product DP1.20120.001 # one product's change log, classified, one GET
+    uv run neon.py --papers-from old.md    # the paper counts of an earlier table, not Zotero's
     uv run neon.py --self-check            # same run, then asserts on the result
 
 For every product in NEON's data API this reads the change log its stewards have filed and sorts
@@ -112,6 +113,17 @@ def papers_per_product():
         start += 100
 
 
+def papers_from(table):
+    """The paper counts in an earlier table, and the day they were made, which outlives being carried over twice."""
+    lines = table.splitlines()
+    day = re.search(r"papers counted (\d{4}-\d\d-\d\d)", table) or re.search(r"generated (\d{4}-\d\d-\d\d)", table)
+    cells = [[c.strip() for c in line.strip("|").split("|")] for line in lines if line.startswith("| ")]
+    if not cells or not day or "Papers" not in cells[0]:
+        return {}, ""
+    at = cells[0].index("Papers")
+    return {c[0]: int(c[at]) for c in cells[1:] if PRODUCT.match(c[0]) and int(c[at])}, day[1]
+
+
 def product_rows(papers):
     rows = []
     for p in get(f"{API}/products")["data"]:  # NEON wraps its body in data; Zotero does not
@@ -141,12 +153,15 @@ def product_rows(papers):
     return rows
 
 
-def render(rows, papers, malformed):
+def render(rows, papers, malformed, counted=""):
+    """The table, as Markdown; `counted` is the day the paper counts were made, if they are from an earlier table."""
+    source = (f"papers counted {counted} and carried over from an earlier table, so a product added since has 0"
+              if counted else f"{len(malformed)} malformed product tags ignored: {', '.join(sorted(malformed))}")
     out = [f"# NEON readiness index, generated {datetime.date.today()} by neon.py from "
            "https://github.com/gaurav/agent-readiness", "",
            f"{len(rows)} products; {sum(1 for r in rows if r['papers'])} have at least one paper tagged with their "
            f"code in NEON's Zotero library ({sum(papers.values())} product tags over {len(papers)} codes; "
-           f"{len(malformed)} malformed product tags ignored: {', '.join(sorted(malformed))}); "
+           f"{source}); "
            f"{sum(1 for r in rows if r['logs'])} have change-log entries.", "",
            "Sorted by papers × entries not handled by a flag. Each change-log entry is sorted by what a user "
            "has to do about it: *flagged*, the fix is in the quality-flag columns; *changed*, the data or its "
@@ -199,9 +214,22 @@ if __name__ == "__main__":
     if "--product" in sys.argv:
         sys.stdout.write(product_changelog(sys.argv[sys.argv.index("--product") + 1]))
         sys.exit()
-    papers, malformed = papers_per_product()
+    malformed, carried = [], ""
+    if "--papers-from" in sys.argv:
+        path = sys.argv[sys.argv.index("--papers-from") + 1]
+        with open(path, encoding="utf-8") as f:
+            papers, carried = papers_from(f.read())
+        if not papers:
+            sys.exit(f"neon.py: no paper counts in {path}. Redirecting the output to the same file empties it "
+                     "before it is read: write to another file, then move it.")
+    else:
+        papers, malformed = papers_per_product()
+        if not papers:  # the library was emptied in December 2026; zeros would rank nothing and look like a result
+            sys.exit(f"neon.py: no product tags in NEON's Zotero library ({ZOTERO}), so there is nothing to rank by. "
+                     "Pass --papers-from an earlier table to use its counts.")
+    counted = carried or str(datetime.date.today())
     rows = product_rows(papers)
-    text = render(rows, papers, malformed)
+    text = render(rows, papers, malformed, carried)
     if "--self-check" in sys.argv:
         by_code = {r["code"]: r for r in rows}
         assert len(rows) > 150, len(rows)
@@ -218,6 +246,12 @@ if __name__ == "__main__":
         again = filed | {"id": "2", "parentIssueID": "1", "issue": "Windows  moved"}
         elsewhere = again | {"id": "3", "locationAffected": "POSE"}
         assert distinct([filed, again, elsewhere]) == [filed, elsewhere], "a repeated filing counts once, another site's does not"
+        counts = {r["code"]: r["papers"] for r in rows if r["papers"]}
+        assert papers_from(text) == (counts, counted), "--papers-from reads back this table's counts and the day they were made"
+        first = "# NEON readiness index, generated 2026-10-13 by neon.py\n\n| Code | Name | Papers |\n|---|---|---|\n"
+        assert papers_from(first + "| DP1.00006.001 | Rain | 22 |\n| DP1.00007.001 | Snow | 0 |\n") == (
+            {"DP1.00006.001": 22}, "2026-10-13"), "a table that counted its own papers is dated by its heading"
+        assert papers_from("") == ({}, ""), "an emptied table has no counts, which main refuses"
         one = product_changelog("DP1.20120.001")
         assert one.count("\n- *") == by_code["DP1.20120.001"]["logs"], "--product lists one line per entry"
         print(f"self-check ok: {len(rows)} products, top {rows[0]['code']} {rows[0]['name']}", file=sys.stderr)
