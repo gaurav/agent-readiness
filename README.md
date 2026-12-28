@@ -23,16 +23,23 @@ about it:
 
 | Kind | What the entry says | What a user has to do |
 |---|---|---|
-| *flagged* | a fault whose resolution was to flag the affected rows | honour the quality-flag column; nothing to read |
+| *flagged* | a fault whose resolution was to flag the affected rows, which still carry the flag | honour the quality-flag column; nothing to read |
+| *redacted* | the bad values were withdrawn or set to null | nothing to filter; absence is not zero |
 | *changed* | the data or its meaning changed: a taxonomic synonym adopted, a sampling point renamed, a design reduced, a release reprocessed, an algorithm corrected | read the entry; the correction is nowhere in the data |
-| *fault* | a sensor fault with no flag mentioned: a probe calibrated ten times too high, a sonde drifting until it was cleaned | treat the span as suspect; nothing in the data says so |
+| *fault* | a sensor fault with no flag on it: a probe calibrated ten times too high, a sonde drifting until it was cleaned | treat the span as suspect; nothing in the data says so |
 | *gap* | sampling did not happen: a pandemic, a flooded road, a site closed | know that absence is not zero |
 | *other* | the rest | read it |
+
+What the stewards *did* is read before what went wrong, so data flagged because of a flood are
+*flagged*, not a *gap*. Mentioning a flag is not enough: "no longer flagged", "NOT flagged" and
+"manual flag removed" all say the rows carry none, and "the obfuscation routine was removed from the
+publication process" withdraws no data.
 
 An entry filed twice, with the same text, span and sites, counts once. One fault filed for several
 sites counts once per site, since each is a span of its own.
 
-The sort key is papers times entries not handled by a flag. A count of all entries, which is
+The sort key is papers times entries neither flagged nor redacted: the ones where a bad or changed
+value is still in the data and nothing beside it says so. A count of all entries, which is
 where this started, measures how observable a product's history is rather than how hard it is to
 use: a rain gauge with five hundred flagged clogs is handled by one filter, and a repository that
 keeps no change log would score as ready, which is backwards. The classification is keyword rules

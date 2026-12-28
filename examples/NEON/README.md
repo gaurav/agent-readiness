@@ -37,9 +37,9 @@ the change log do not, which is why this example and the index can be reproduced
 The index's row for this product, with papers counted on 2026-10-13 and the change log read on
 2026-12-28:
 
-| Papers | Changed | Fault | Gap | Other | Flagged | Unresolved | Sites | Docs |
-|---|---|---|---|---|---|---|---|---|
-| 17 | 10 | 0 | 3 | 0 | 2 | 0 | all | 7 |
+| Papers | Changed | Fault | Gap | Other | Flagged | Redacted | Unresolved | Sites | Docs |
+|---|---|---|---|---|---|---|---|---|---|
+| 17 | 12 | 0 | 3 | 0 | 0 | 0 | 0 | all | 7 |
 
 All fifteen change-log entries, in full and with the kind the classifier assigned, are in
 [`changelog.md`](changelog.md) beside this file (`uv run neon.py --product DP1.20120.001`).
@@ -51,8 +51,8 @@ In summary, with what a user has to do about each:
 | 2018-11 to 2018-12 | all | changed | the laboratory began using the name *Neoleptophlebia* for animals previously called *Paraleptophlebia* | merge the two names, or richness gains a taxon at the boundary even in the de-synonymised table |
 | 2014-07 to 2020-12 | 7 lakes | changed | near-shore points named `inlet` and `outlet` at seepage lakes with neither | map `inlet` to `littoral1`, `outlet` to `littoral2` |
 | 2017-01 to 2022-10 | TOOK | changed | a sampling point published under the wrong name, `littoral1` for `littoral3` | nothing now, the records were edited; an older download disagrees with a newer one |
-| 2014-07 to 2019-12 | all | flagged | `inv_fieldData` published in duplicate for all sites | nothing in RELEASE-2022 or later; de-duplicate anything earlier |
-| 2012 to 2021-12 | all | flagged | species listed as threatened or sensitive by any state were published at a higher rank | nothing in RELEASE-2022 or later except in two domains; a species count from an earlier release is lower |
+| 2014-07 to 2019-12 | all | changed | `inv_fieldData` published in duplicate for all sites | nothing in RELEASE-2022 or later; de-duplicate anything earlier |
+| 2012 to 2021-12 | all | changed | species listed as threatened or sensitive by any state were published at a higher rank | nothing in RELEASE-2022 or later except in two domains; a species count from an earlier release is lower |
 | 2012 to 2023-04 | HOPB | changed | the same, redone at site rather than domain granularity in one domain | a species count from before RELEASE-2024 at those sites is lower |
 | 2012 to 2023-01 | all | changed | changes to past determinations were not tracked | from RELEASE-2024, read `inv_identificationHistory` to see what a name used to be |
 | 2020-03 to 2021-12 | all | gap | COVID-19 reduced or cancelled sampling | missing bouts are `samplingImpractical` rows, not zeros |
@@ -63,9 +63,9 @@ In summary, with what a user has to do about each:
 | 2014-07 to 2026-01 | PRLA | changed | a sampling point moved closer to shore | samples at that point after 2026 are from a different place |
 | 2014-07 to 2026-01 | all | changed (filed twice, counted once) | the sampling windows were recalculated from NEON's own discharge and temperature data | bouts after 2026 fall in different months; seasonal comparisons across 2026 need care |
 
-The classifier's keyword rules did well here: all ten *changed* entries change what a column
-means or what a download contains, the three *gap* entries are gaps, and the two *flagged* ones
-are fixes applied in the data. A person would add one thing the rules cannot: the
+The classifier's keyword rules did well here: all twelve *changed* entries change what a column
+means or what a download contains, and the three *gap* entries are gaps. None is *flagged*: no flag
+column carries any of the fifteen, so honouring flags protects a user from none of them. A person would add one thing the rules cannot: the
 laboratory-switch entry is the kind a user should read and may then ignore.
 
 ## 3. A plausible question, and the silent errors
@@ -133,7 +133,7 @@ still misses some, so an agent without them will miss more and say nothing.
 
 ## 4. What the model-free index saw, and what it missed
 
-The index ranks this product high because many papers use it and ten of its fifteen entries
+The index ranks this product high because many papers use it and twelve of its fifteen entries
 change the meaning of a column or the contents of a download. That is the right answer for
 errors 3, 4, 7 and the renamed points, and the entries themselves, read as a list, are most of
 the recipe a user needs for them.
@@ -206,7 +206,7 @@ size classes, divide by area, merge these synonyms, exclude these qualifiers) is
 answer.
 
 The contrast product is water quality (DP1.20288.001), the continuous sonde data at the same 34
-sites: 286 entries on 2026-12-28, of which 176 are flagged and most of the rest are unflagged sensor faults.
+sites: 286 entries on 2026-12-28, of which 178 are flagged and most of the rest are unflagged sensor faults.
 There the burden is a flag column the agent must honour, and the recipe is one line. The two
 products at the same sites show the two populations the index has to tell apart, and why a raw
 entry count could not.
