@@ -96,6 +96,23 @@ def distinct(logs):
     return list(first.values())
 
 
+def sites_named(logs, domains):
+    """The sites a change log names, from its free text, or "all"; `domains` maps each site code to its domain.
+
+    Only codes in NEON's site list count, since `locationAffected` also holds measurement levels, plots and prose
+    ("D17 SOAP measurement level 6 (000.060)" is one site). A domain with no site named means all of its sites.
+    """
+    named = set()
+    for c in logs:
+        where = c.get("locationAffected") or ""
+        here = set(re.findall(r"\b[A-Z]{4}\b", where)) & domains.keys()
+        if not here and re.match(r"\s*all\b", where, re.I):
+            return "all"
+        within = set(re.findall(r"\bD\d\d\b", where))
+        named |= here or {s for s, d in domains.items() if d in within}
+    return str(len(named))
+
+
 def get(url):
     """One GET, one second apart, honouring Retry-After once."""
     for attempt in (1, 2):
@@ -140,13 +157,11 @@ def papers_from(table):
 
 def product_rows(papers):
     rows = []
+    domains = {s["siteCode"]: s["domainCode"] for s in get(f"{API}/sites")["data"]}
     for p in get(f"{API}/products")["data"]:  # NEON wraps its body in data; Zotero does not
         code = p["productCode"]
         d = get(f"{API}/products/{code}")["data"]
         logs = distinct(d.get("changeLogs") or [])
-        sites = set()
-        for c in logs:
-            sites.update(s.strip() for s in (c.get("locationAffected") or "").split(",") if s.strip())
         kinds = [kind(c) for c in logs]
         rows.append({
             "code": code, "name": p["productName"], "status": p["productStatus"],
@@ -158,7 +173,7 @@ def product_rows(papers):
             "unhandled": len(logs) - kinds.count("flagged") - kinds.count("redacted"),
             "entries": [(k, c) for c, k in zip(logs, kinds) if k in ("changed", "fault")],
             "unresolved": sum(1 for c in logs if not c.get("resolvedDate")),
-            "sites": "all" if "All" in sites else str(len(sites)),
+            "sites": sites_named(logs, domains),
             # many logs start on 2010-01-01 or 2012-01-01, before the site existed: a default, not a date
             "since": min((c["dateRangeStart"][:10] for c in logs if c.get("dateRangeStart")), default=""),
             "docs": len(d.get("specs") or []),
@@ -182,7 +197,7 @@ def render(rows, papers, malformed, counted=""):
            "has to do about it: *flagged*, the fix is in the quality-flag columns; *redacted*, the bad values were "
            "withdrawn; *changed*, the data or its meaning changed and only the entry says so; *fault*, a sensor "
            "fault with no flag on it, so an unflagged bad span; *gap*, sampling did not happen; *other*. *Sites* is "
-           "the distinct sites the log names, or *all*; *since* is the earliest date it affects (often a placeholder); *docs* is the "
+           "how many of NEON's sites the log names, or *all* when an entry says all sites or all of one type; *since* is the earliest date it affects (often a placeholder); *docs* is the "
            "product's user guide, protocol and quick-start files.", "",
            "| Code | Name | Status | Papers | Changed | Fault | Gap | Other | Flagged | Redacted | Unresolved | Sites | Since | Docs |",
            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
@@ -272,6 +287,12 @@ if __name__ == "__main__":
                 ("Sensor offline until reinstallation", "fault")):
             assert kind({"issue": "Sensor", "resolution": resolution}) == expected, (resolution, expected)
         assert kind({"issue": "Sensor shut down due to COVID-19", "resolution": "Data flagged."}) == "flagged"
+        domains = {"SOAP": "D17", "TEAK": "D17", "POSE": "D02"}
+        for where, expected in ((["D17 SOAP measurement level 6 (000.060)", "SOAP, level 1, level 2"], "1"),
+                                (["D17", "POSE"], "3"), (["POSE", "All terrestrial sites."], "all"),
+                                (["All SOAP soil plots (HOR: 001, 002)"], "1"), (["Under investigation"], "0")):
+            assert sites_named([{"locationAffected": w} for w in where], domains) == expected, where
+        assert all(r["sites"] == "all" or int(r["sites"]) <= 81 for r in rows), "NEON has 81 sites"
         assert kind({"issue": "Dissolved Oxygen sensor is drifting.", "resolution": "Sensor was cleaned."}) == "fault"
         filed = {"id": "1", "issue": "Windows moved", "resolution": "Updated", "locationAffected": "All",
                  "dateRangeStart": "2014-07-01T00:00:00Z", "dateRangeEnd": "2026-01-01T00:00:00Z"}
